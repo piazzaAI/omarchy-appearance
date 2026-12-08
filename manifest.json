@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "piazza.appearance",
   "name": "Appearance UI",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "piazza",
   "license": "MIT",
   "description": "Pick the desktop theme, background, bar, terminal, Neovim, Zed and herdr themes independently from one panel, and tune the terminal's opacity and contrast.",
