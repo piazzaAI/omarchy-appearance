@@ -388,7 +388,7 @@ PY
 # --- herdr -------------------------------------------------------------------
 
 # herdr has no theme listing; its config validator names every valid theme.
-herdr_themes() {
+herdr_builtin_themes() {
   local tmp
   tmp=$(mktemp -d)
   mkdir -p "$tmp/herdr"
@@ -398,18 +398,124 @@ herdr_themes() {
   rm -rf "$tmp"
 }
 
+# herdr cannot register themes, so a desktop theme ships one as a preset: the
+# [theme] tables in extras/herdr/<name>.toml, listed under the file's name.
+herdr_preset_file() {
+  local file
+  for file in "$USER_THEMES"/*/extras/herdr/"$1".toml; do
+    [[ -f $file ]] && printf '%s\n' "$file" && return 0
+  done
+  return 1
+}
+
+herdr_themes() {
+  {
+    herdr_builtin_themes
+    find -L "$USER_THEMES" -mindepth 4 -maxdepth 4 -path '*/extras/herdr/*.toml' -printf '%f\n' 2>/dev/null |
+      sed 's/\.toml$//' | sort || true
+  } | awk '!seen[$0]++'
+}
+
+# herdr_toml current <config> <presets dir>: the preset or theme name in use.
+# herdr_toml apply <config> <preset>: replace the theme tables with the preset's.
+# herdr_toml handwritten <config> <presets dir>: custom colors no preset holds.
+# herdr_toml strip <config>: drop [theme.custom], which overrides any theme.
+herdr_toml() {
+  python3 - "$@" <<'PY'
+import glob, os, re, sys, tempfile, tomllib
+
+def split(path):
+    """Split into (before, theme, after); comments stay with the table below."""
+    before, theme, after, pending, in_theme = [], [], [], [], False
+    for line in open(path, encoding="utf-8").read().splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            pending.append(line)
+            continue
+        if stripped.startswith("["):
+            in_theme = bool(re.match(r"\[theme[\].]", stripped))
+        # Comments above the first theme table stay where they are.
+        (after if theme and not in_theme else theme if theme else before).extend(pending)
+        pending = []
+        (theme if in_theme else after if theme else before).append(line)
+    (after if theme else before).extend(pending)
+    return before, theme, after
+
+def settings(lines):
+    return [l.strip() for l in lines if l.strip() and not l.strip().startswith("#")]
+
+def write(path, *parts):
+    blocks = ["\n".join(p).strip("\n") for p in parts]
+    text = "\n\n".join(b for b in blocks if b) + "\n"
+    # herdr drops the whole config when it does not parse, so check first.
+    tomllib.loads(text)
+    target = os.path.realpath(path)
+    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(target))
+    with os.fdopen(handle, "w", encoding="utf-8") as out:
+        out.write(text)
+    os.chmod(temporary, os.stat(target).st_mode & 0o777)
+    os.replace(temporary, target)
+
+action, config = sys.argv[1], sys.argv[2]
+before, theme, after = split(config)
+if action == "apply":
+    preset = split(sys.argv[3])[1]
+    if not preset:
+        sys.exit("preset has no [theme] table")
+    write(config, before, preset, after)
+elif action == "handwritten":
+    # Exit 0 when the custom colors exist only in this config.
+    known = [settings(split(p)[1]) for p in glob.glob(sys.argv[3] + "/*/extras/herdr/*.toml")]
+    custom = any(l.startswith("[theme.custom") for l in settings(theme))
+    sys.exit(0 if custom and settings(theme) not in known else 1)
+elif action == "strip":
+    kept, custom = [], False
+    for line in theme:
+        if line.strip().startswith("["):
+            custom = line.strip().startswith("[theme.custom")
+        if not custom:
+            kept.append(line)
+    write(config, before, kept, after)
+else:
+    for preset in sorted(glob.glob(sys.argv[3] + "/*/extras/herdr/*.toml")):
+        if settings(split(preset)[1]) == settings(theme):
+            print(preset.rsplit("/", 1)[1][: -len(".toml")])
+            break
+    else:
+        for line in settings(theme):
+            match = re.match(r'name\s*=\s*"([^"]*)"', line)
+            if match:
+                print(match.group(1))
+                break
+PY
+}
+
 herdr_current() {
   [[ -f $HERDR_CONFIG ]] || return 0
-  awk '
-    /^\s*\[/ { in_theme = ($0 ~ /^\s*\[theme\]/); next }
-    in_theme && /^\s*name\s*=/ { sub(/^[^=]*=\s*"?/, ""); sub(/".*$/, ""); print; exit }
-  ' "$HERDR_CONFIG"
+  herdr_toml current "$HERDR_CONFIG" "$USER_THEMES"
 }
 
 set_herdr() {
   herdr_themes | grep -qxF "$1" || fail "herdr has no theme named $1"
   mkdir -p "$(dirname "$HERDR_CONFIG")"
   touch "$HERDR_CONFIG"
+  # Hand written colors exist nowhere else, so keep a copy before replacing them.
+  if herdr_toml handwritten "$HERDR_CONFIG" "$USER_THEMES"; then
+    cp "$HERDR_CONFIG" "$HERDR_CONFIG.bak-appearance"
+  fi
+
+  # A built-in theme wins over a preset of the same name.
+  local preset
+  if ! herdr_builtin_themes | grep -qxF "$1" && preset=$(herdr_preset_file "$1"); then
+    herdr_toml apply "$HERDR_CONFIG" "$preset" || fail "could not edit herdr config"
+  else
+    herdr_toml strip "$HERDR_CONFIG" || fail "could not edit herdr config"
+    set_herdr_name "$1"
+  fi
+  herdr server reload-config >/dev/null 2>&1 || true
+}
+
+set_herdr_name() {
   local tmp
   tmp=$(mktemp)
   # Sets [theme] name and turns auto_switch off, or herdr would override it.
@@ -433,7 +539,6 @@ set_herdr() {
       if (!had_theme) printf "\n[theme]\nname = \"%s\"\nauto_switch = false\n", name
     }
   ' "$HERDR_CONFIG" >"$tmp" && mv "$tmp" "$HERDR_CONFIG"
-  herdr server reload-config >/dev/null 2>&1 || true
 }
 
 # --- desktop and background --------------------------------------------------

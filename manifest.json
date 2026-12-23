@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "piazza.appearance",
   "name": "Appearance UI",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "author": "piazza",
   "license": "MIT",
   "description": "Pick the desktop theme, background, bar, terminal, Neovim, Zed and herdr themes independently from one panel, and tune the terminal's opacity and contrast.",
@@ -15,7 +15,7 @@
   },
   "barWidget": {
     "displayName": "Appearance UI",
-    "description": "One panel for every theme on the machine. The bar, terminal and Neovim can follow the desktop theme or stay on their own; Zed and herdr list the themes they ship.",
+    "description": "One panel for every theme on the machine. The bar, terminal and Neovim can follow the desktop theme or stay on their own; Zed lists the themes it ships; herdr also lists theme presets.",
     "category": "System",
     "aliases": [
       "appearance",

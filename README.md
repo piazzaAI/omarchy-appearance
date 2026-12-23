@@ -18,10 +18,10 @@ Omarchy bar or from the Omarchy menu (`Style → Appearance`).
 | Terminal look | opacity, darker background, transparent herdr (Foot only) | a second include in `~/.config/foot/foot.ini` |
 | Neovim     | *Follow desktop* or any Omarchy theme | `~/.config/nvim/lua/plugins/theme.lua` symlink   |
 | Zed        | themes Zed has (built-in + extensions) | `"theme"` in `~/.config/zed/settings.json`       |
-| herdr      | themes herdr ships                   | `[theme] name` in `~/.config/herdr/config.toml`  |
+| herdr      | herdr themes and theme presets       | `[theme] name` in `~/.config/herdr/config.toml`  |
 
 Zed and herdr rows only appear when the app is installed, and they list the
-app's own themes: there is no mapping from Omarchy theme names.
+app's own themes, plus herdr presets: Omarchy theme names are not mapped.
 
 A pinned row keeps its theme when the desktop theme changes. Its files are
 rendered by Omarchy's own templates (`omarchy-theme-set-templates`) into
@@ -114,6 +114,9 @@ Everything the panel does is a call to the helper, which you can run directly:
   written to their ptys, the same way Omarchy retints Foot on a theme change.
   Transparent herdr (`alpha-mode`) has no escape sequence, so it applies to
   new windows. Darken background does not reach herdr's own background.
+- A theme can ship a herdr preset in `extras/herdr/<name>.toml` (its `[theme]`
+  tables). Picking a built-in theme removes `[theme.custom]`. Custom colors that
+  no preset holds are first copied to `config.toml.bak-appearance`.
 - Setting a herdr theme turns its `auto_switch` off, otherwise herdr would
   replace the choice.
 
